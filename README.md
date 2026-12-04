@@ -221,8 +221,18 @@ _setContent() {
 static hasString()
 ```
 
-Returns whether the clipboard has content or is empty.
-Can check if there is a content in clipboard without triggering PasteBoard notification for iOS 14+
+Returns whether the clipboard has text content.
+Can check if there is a content in clipboard without triggering PasteBoard notification for iOS 14+.
+On Android it asks the clip's description (a `text/*` MIME type) instead of reading the clip, so it does not trigger the "pasted from your clipboard" toast of Android 12+.
+
+#### `hasImage()`
+
+```jsx
+static hasImage()
+```
+
+Returns whether the clipboard has an image.
+On Android it asks the clip's description (an `image/*` MIME type) and does not read the clip.
 
 #### `hasURL()`
 
@@ -230,9 +240,10 @@ Can check if there is a content in clipboard without triggering PasteBoard notif
 static hasURL()
 ```
 
-(iOS only)
+(iOS and Android)
 Returns whether the clipboard has a URL content.
-Can check if there is a URL content in clipboard without triggering PasteBoard notification for iOS 14+
+Can check if there is a URL content in clipboard without triggering PasteBoard notification for iOS 14+.
+On Android it is `true` for a clip of the `text/uri-list` MIME type. A link copied as plain text is not one; use `hasWebURL()` for that.
 
 #### `hasNumber()`
 
@@ -250,9 +261,10 @@ Can check if there is a Number content in clipboard without triggering PasteBoar
 static hasWebURL()
 ```
 
-(iOS 14+ only)
+(iOS 14+ and Android 12+)
 Returns whether the clipboard has a WebURL(UIPasteboardDetectionPatternProbableWebURL) content.
-Can check if there is a WebURL content in clipboard without triggering PasteBoard notification for iOS 14+
+Can check if there is a WebURL content in clipboard without triggering PasteBoard notification for iOS 14+.
+On Android 12+ it asks the system's text classification of the copied text, stored in the clip's description, so it reads nothing and shows no toast. It resolves `false` on older Android versions and for text the system did not classify.
 
 ### useClipboard
 

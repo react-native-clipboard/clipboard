@@ -176,7 +176,7 @@ export const Clipboard = {
 	 * ```
 	 */
 	hasWebURL() {
-		if (Platform.OS !== "ios") {
+		if (Platform.OS !== "ios" && Platform.OS !== "android") {
 			return;
 		}
 		return NativeClipboard.hasWebURL();
