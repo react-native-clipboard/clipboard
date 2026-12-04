@@ -19,6 +19,7 @@ import android.os.Build;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
+import android.view.textclassifier.TextClassifier;
 
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
@@ -54,6 +55,8 @@ public class ClipboardModule extends NativeClipboardModuleSpec {
   public static final String MIMETYPE_WEBP = "image/webp";
   public static final String MIMETYPE_HEIC = "image/heic";
   public static final String MIMETYPE_HEIF = "image/heif";
+  // TextClassifier confidence (0..1) from which copied text counts as a URL for hasWebURL.
+  private static final float URL_CONFIDENCE_THRESHOLD = 0.5f;
 
   @Override
   public String getName() {
@@ -116,12 +119,29 @@ public class ClipboardModule extends NativeClipboardModuleSpec {
 
   }
 
+  /**
+   * The description of the primary clip, or null when there is none (or when the app may not
+   * see it: since Android 10 only the app with input focus can).
+   *
+   * The has* checks below ask the description and never the clip itself. Reading the clip
+   * (getPrimaryClip) makes Android 12+ show its "pasted from your clipboard" toast, the
+   * description does not.
+   */
+  private ClipDescription getPrimaryClipDescription() {
+    ClipboardManager clipboard = getClipboardService();
+    return clipboard.hasPrimaryClip() ? clipboard.getPrimaryClipDescription() : null;
+  }
+
+  private boolean primaryClipHasMimeType(String mimeType) {
+    ClipDescription description = getPrimaryClipDescription();
+    return description != null && description.hasMimeType(mimeType);
+  }
+
   @ReactMethod
   public void hasString(Promise promise) {
     try {
-      ClipboardManager clipboard = getClipboardService();
-      ClipData clipData = clipboard.getPrimaryClip();
-      promise.resolve(clipData != null && clipData.getItemCount() >= 1);
+      // "text/*" also matches text/html and text/uri-list, so styled text and links count.
+      promise.resolve(primaryClipHasMimeType("text/*"));
     } catch (Exception e) {
       promise.reject(e);
     }
@@ -129,12 +149,20 @@ public class ClipboardModule extends NativeClipboardModuleSpec {
 
   @Override
   public void hasImage(Promise promise) {
-    promise.reject("Clipboard:hasImage", "hasImage is not supported on Android");
+    try {
+      promise.resolve(primaryClipHasMimeType("image/*"));
+    } catch (Exception e) {
+      promise.reject(e);
+    }
   }
 
   @Override
   public void hasURL(Promise promise) {
-    promise.reject("Clipboard:hasURL", "hasURL is not supported on Android");
+    try {
+      promise.resolve(primaryClipHasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST));
+    } catch (Exception e) {
+      promise.reject(e);
+    }
   }
 
   @Override
@@ -144,7 +172,29 @@ public class ClipboardModule extends NativeClipboardModuleSpec {
 
   @Override
   public void hasWebURL(Promise promise) {
-    promise.reject("Clipboard:hasWebURL", "hasWebURL is not supported on Android");
+    try {
+      promise.resolve(primaryClipIsProbablyUrl());
+    } catch (Exception e) {
+      promise.reject(e);
+    }
+  }
+
+  /**
+   * Whether the system's text classifier takes the copied text for a URL. Android 12+
+   * classifies short copied text on its own and stores the result in the description, so
+   * this reads nothing either. False where there is no result: below Android 12, on a
+   * device without a text classifier, or for text the system did not classify.
+   */
+  private boolean primaryClipIsProbablyUrl() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      return false;
+    }
+    ClipDescription description = getPrimaryClipDescription();
+    if (description == null
+        || description.getClassificationStatus() != ClipDescription.CLASSIFICATION_COMPLETE) {
+      return false;
+    }
+    return description.getConfidenceScore(TextClassifier.TYPE_URL) >= URL_CONFIDENCE_THRESHOLD;
   }
 
   @ReactMethod
